@@ -86,28 +86,35 @@ class MainWindow(QMainWindow):
         body.addLayout(left_panel, stretch=2)
 
         right_panel = QVBoxLayout()
-        editor_box = QGroupBox("Base Stats (vista inicial)")
+        editor_box = QGroupBox("Base Stats")
         form = QFormLayout(editor_box)
 
         self.lbl_species_title = QLabel("—")
-        self.lbl_hp = QLabel("—")
-        self.lbl_atk = QLabel("—")
-        self.lbl_def = QLabel("—")
-
-        self.combo_growth = QComboBox()
-        self.combo_growth.setEnabled(False)
-        self.combo_growth.currentIndexChanged.connect(self._on_growth_changed)
 
         self.spin_species_id = QSpinBox()
         self.spin_species_id.setRange(0, 999)
         self.spin_species_id.setReadOnly(True)
         self.spin_species_id.setButtonSymbols(QSpinBox.NoButtons)
 
+        self.spin_hp = self._make_stat_spinbox()
+        self.spin_atk = self._make_stat_spinbox()
+        self.spin_def = self._make_stat_spinbox()
+        self.spin_sp_atk = self._make_stat_spinbox()
+        self.spin_sp_def = self._make_stat_spinbox()
+        self.spin_speed = self._make_stat_spinbox()
+
+        self.combo_growth = QComboBox()
+        self.combo_growth.setEnabled(False)
+        self.combo_growth.currentIndexChanged.connect(self._on_growth_changed)
+
         form.addRow("Especie:", self.lbl_species_title)
         form.addRow("ID interno:", self.spin_species_id)
-        form.addRow("HP base:", self.lbl_hp)
-        form.addRow("Ataque base:", self.lbl_atk)
-        form.addRow("Defensa base:", self.lbl_def)
+        form.addRow("HP base:", self.spin_hp)
+        form.addRow("Ataque base:", self.spin_atk)
+        form.addRow("Defensa base:", self.spin_def)
+        form.addRow("Atq. Especial:", self.spin_sp_atk)
+        form.addRow("Def. Especial:", self.spin_sp_def)
+        form.addRow("Velocidad:", self.spin_speed)
         form.addRow("Curva XP (growth_rate):", self.combo_growth)
 
         right_panel.addWidget(editor_box)
@@ -117,12 +124,21 @@ class MainWindow(QMainWindow):
         main_layout.addLayout(body)
         self.statusBar().showMessage("Listo. Carga una ROM BPES para empezar.")
 
+    def _make_stat_spinbox(self) -> QSpinBox:
+        spin = QSpinBox()
+        spin.setRange(0, 255)
+        spin.setEnabled(False)
+        spin.valueChanged.connect(self._on_stat_changed)
+        return spin
+
     def _load_profile(self) -> None:
         if not self.profile_path.exists():
             self.statusBar().showMessage(f"Perfil no encontrado: {self.profile_path}")
             return
 
         self.profile = RomProfile.from_json(self.profile_path)
+        self.spin_species_id.setMaximum(max(0, self.profile.num_species - 1))
+
         self.combo_growth.blockSignals(True)
         self.combo_growth.clear()
         for rate_id, label in sorted(self.profile.growth_rates.items()):
@@ -206,15 +222,43 @@ class MainWindow(QMainWindow):
 
         self.lbl_species_title.setText(name)
         self.spin_species_id.setValue(species_id)
-        self.lbl_hp.setText(str(stats.hp))
-        self.lbl_atk.setText(str(stats.attack))
-        self.lbl_def.setText(str(stats.defense))
+
+        stat_map = [
+            (self.spin_hp, stats.hp),
+            (self.spin_atk, stats.attack),
+            (self.spin_def, stats.defense),
+            (self.spin_sp_atk, stats.sp_attack),
+            (self.spin_sp_def, stats.sp_defense),
+            (self.spin_speed, stats.speed),
+        ]
+        for spin, value in stat_map:
+            spin.setEnabled(True)
+            spin.blockSignals(True)
+            spin.setValue(value)
+            spin.blockSignals(False)
 
         self.combo_growth.setEnabled(True)
         self.combo_growth.blockSignals(True)
         idx = self.combo_growth.findData(stats.growth_rate)
         self.combo_growth.setCurrentIndex(max(idx, 0))
         self.combo_growth.blockSignals(False)
+
+    def _on_stat_changed(self, _value: int) -> None:
+        if self.rom is None or self.current_species_id is None or self.current_stats is None:
+            return
+
+        self.current_stats.hp = self.spin_hp.value()
+        self.current_stats.attack = self.spin_atk.value()
+        self.current_stats.defense = self.spin_def.value()
+        self.current_stats.sp_attack = self.spin_sp_atk.value()
+        self.current_stats.sp_defense = self.spin_sp_def.value()
+        self.current_stats.speed = self.spin_speed.value()
+
+        self.rom.write_base_stats(self.current_species_id, self.current_stats)
+        self._mark_dirty(True)
+        self.statusBar().showMessage(
+            f"Stats modificados en ID {self.current_species_id} (sin guardar)."
+        )
 
     def _on_growth_changed(self, _index: int) -> None:
         if self.rom is None or self.current_species_id is None or self.current_stats is None:
