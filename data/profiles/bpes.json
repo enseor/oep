@@ -1,0 +1,19 @@
+{
+  "game_code": "BPES",
+  "name": "Pokémon Esmeralda (Español)",
+  "base_stats_size": 28,
+  "num_species": 412,
+  "base_stats_offset": null,
+  "signatures": {
+    "bulbasaur_prefix_hex": "2D 31 31 2D 41 41 0C 03",
+    "bulbasaur_species_id": 1
+  },
+  "growth_rates": {
+    "0": "Medio rápido (1.000.000 XP)",
+    "1": "Errático (600.000 XP)",
+    "2": "Fluctuante (1.640.000 XP)",
+    "3": "Medio lento (1.059.860 XP)",
+    "4": "Rápido (800.000 XP)",
+    "5": "Lento (1.250.000 XP)"
+  }
+}
