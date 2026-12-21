@@ -1,0 +1,17 @@
+# ROMs y archivos de guardado (muy importante)
+*.gba
+*.gbc
+*.gb
+*.sav
+*.bak
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Editores / Sistema
+.vscode/
+.idea/
+.DS_Store
