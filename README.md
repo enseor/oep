@@ -27,7 +27,6 @@ OEP/
 │       └── bpes.json
 ├── ui/
 │   └── main_window.py
-├── verify_growth_rate.py
 ├── pyproject.toml
 └── README.md
 ```
@@ -50,19 +49,3 @@ Una vez que `~/.local/bin` esté en tu `PATH`, ejecuta desde cualquier carpeta:
 ```bash
 oep
 ```
-
-### Ejecución directa desde el repo
-
-```bash
-PYTHONPATH=. python -m ui.main_window
-```
-
-### Prueba de integridad (sin UI)
-
-```bash
-python /home/usuario/Descargas/OEP/verify_growth_rate.py
-```
-
-## Seguridad y backups
-
-Trabaja siempre sobre copias de tus ROMs. Al guardar, se genera un archivo `.bak` junto al `.gba` y se aborta la escritura si cambia el tamaño original de la ROM.
