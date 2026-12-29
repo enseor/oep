@@ -6,6 +6,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QApplication,
+    QCheckBox,
     QComboBox,
     QFileDialog,
     QFormLayout,
@@ -18,6 +19,7 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMessageBox,
     QPushButton,
+    QScrollArea,
     QSpinBox,
     QVBoxLayout,
     QWidget,
@@ -30,12 +32,46 @@ from core.rom_io import RomFile
 BASE_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_PROFILE_PATH = BASE_DIR / "data" / "profiles" / "bpes.json"
 
+GEN3_TYPES: list[tuple[int, str]] = [
+    (0x00, "Normal"),
+    (0x01, "Lucha"),
+    (0x02, "Volador"),
+    (0x03, "Veneno"),
+    (0x04, "Tierra"),
+    (0x05, "Roca"),
+    (0x06, "Bicho"),
+    (0x07, "Fantasma"),
+    (0x08, "Acero"),
+    (0x09, "???"),
+    (0x0A, "Fuego"),
+    (0x0B, "Agua"),
+    (0x0C, "Planta"),
+    (0x0D, "Eléctrico"),
+    (0x0E, "Psíquico"),
+    (0x0F, "Hielo"),
+    (0x10, "Dragón"),
+    (0x11, "Siniestro"),
+]
+
+GEN3_COLORS: list[tuple[int, str]] = [
+    (0, "Rojo"),
+    (1, "Azul"),
+    (2, "Amarillo"),
+    (3, "Verde"),
+    (4, "Negro"),
+    (5, "Marrón"),
+    (6, "Morado"),
+    (7, "Gris"),
+    (8, "Blanco"),
+    (9, "Rosa"),
+]
+
 
 class MainWindow(QMainWindow):
     def __init__(self, profile_path: Path = DEFAULT_PROFILE_PATH) -> None:
         super().__init__()
         self.setWindowTitle("OEP — Editor Pokémon Gen 3")
-        self.resize(960, 580)
+        self.resize(1080, 680)
 
         self.profile_path = profile_path
         self.profile: RomProfile | None = None
@@ -43,6 +79,7 @@ class MainWindow(QMainWindow):
         self.species_entries: list[tuple[int, str]] = []
         self.current_species_id: int | None = None
         self.current_stats: BaseStats | None = None
+        self._loading_species = False
         self.dirty = False
 
         self._build_ui()
@@ -53,7 +90,7 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(root)
         main_layout = QVBoxLayout(root)
 
-        # Barra superior: cargar ROM, guardar y resumen de offsets
+        # Barra superior
         top_bar = QHBoxLayout()
         self.btn_open = QPushButton("Abrir ROM (.gba)")
         self.btn_open.clicked.connect(self._on_open_rom)
@@ -70,7 +107,7 @@ class MainWindow(QMainWindow):
         top_bar.addWidget(self.lbl_rom_info, stretch=1)
         main_layout.addLayout(top_bar)
 
-        # Cuerpo principal: lista filtrable a la izquierda + editor a la derecha
+        # Cuerpo principal: lista a la izquierda + formulario scrolleable a la derecha
         body = QHBoxLayout()
 
         left_panel = QVBoxLayout()
@@ -85,51 +122,182 @@ class MainWindow(QMainWindow):
         left_panel.addWidget(self.species_list)
         body.addLayout(left_panel, stretch=2)
 
-        right_panel = QVBoxLayout()
-        editor_box = QGroupBox("Base Stats")
-        form = QFormLayout(editor_box)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll_content = QWidget()
+        right_panel = QVBoxLayout(scroll_content)
+
+        # 1. Identidad y Base Stats
+        stats_box = QGroupBox("Identidad y Base Stats")
+        stats_form = QFormLayout(stats_box)
 
         self.lbl_species_title = QLabel("—")
-
         self.spin_species_id = QSpinBox()
         self.spin_species_id.setRange(0, 999)
         self.spin_species_id.setReadOnly(True)
         self.spin_species_id.setButtonSymbols(QSpinBox.NoButtons)
 
-        self.spin_hp = self._make_stat_spinbox()
-        self.spin_atk = self._make_stat_spinbox()
-        self.spin_def = self._make_stat_spinbox()
-        self.spin_sp_atk = self._make_stat_spinbox()
-        self.spin_sp_def = self._make_stat_spinbox()
-        self.spin_speed = self._make_stat_spinbox()
+        self.spin_hp = self._make_spinbox(0, 255)
+        self.spin_atk = self._make_spinbox(0, 255)
+        self.spin_def = self._make_spinbox(0, 255)
+        self.spin_sp_atk = self._make_spinbox(0, 255)
+        self.spin_sp_def = self._make_spinbox(0, 255)
+        self.spin_speed = self._make_spinbox(0, 255)
+
+        stats_form.addRow("Especie:", self.lbl_species_title)
+        stats_form.addRow("ID interno:", self.spin_species_id)
+        stats_form.addRow("HP base:", self.spin_hp)
+        stats_form.addRow("Ataque base:", self.spin_atk)
+        stats_form.addRow("Defensa base:", self.spin_def)
+        stats_form.addRow("Atq. Especial:", self.spin_sp_atk)
+        stats_form.addRow("Def. Especial:", self.spin_sp_def)
+        stats_form.addRow("Velocidad:", self.spin_speed)
+        right_panel.addWidget(stats_box)
+
+        # 2. Combate, tipos y habilidades
+        combat_box = QGroupBox("Combate, tipos y habilidades")
+        combat_form = QFormLayout(combat_box)
+
+        self.combo_type1 = self._make_id_combo(GEN3_TYPES)
+        self.combo_type2 = self._make_id_combo(GEN3_TYPES)
+        self.spin_ability1 = self._make_spinbox(0, 255)
+        self.spin_ability2 = self._make_spinbox(0, 255)
+        self.spin_catch_rate = self._make_spinbox(0, 255)
+        self.spin_exp_yield = self._make_spinbox(0, 255)
+
+        combat_form.addRow("Tipo 1:", self.combo_type1)
+        combat_form.addRow("Tipo 2:", self.combo_type2)
+        combat_form.addRow("Habilidad 1 (ID):", self.spin_ability1)
+        combat_form.addRow("Habilidad 2 (ID):", self.spin_ability2)
+        combat_form.addRow("Ratio captura:", self.spin_catch_rate)
+        combat_form.addRow("EXP base:", self.spin_exp_yield)
+        right_panel.addWidget(combat_box)
+
+        # 3. EV Yields
+        ev_box = QGroupBox("EV Yields (0–3 por stat)")
+        ev_form = QFormLayout(ev_box)
+
+        self.spin_ev_hp = self._make_spinbox(0, 3)
+        self.spin_ev_atk = self._make_spinbox(0, 3)
+        self.spin_ev_def = self._make_spinbox(0, 3)
+        self.spin_ev_sp_atk = self._make_spinbox(0, 3)
+        self.spin_ev_sp_def = self._make_spinbox(0, 3)
+        self.spin_ev_speed = self._make_spinbox(0, 3)
+
+        ev_form.addRow("EV HP:", self.spin_ev_hp)
+        ev_form.addRow("EV Ataque:", self.spin_ev_atk)
+        ev_form.addRow("EV Defensa:", self.spin_ev_def)
+        ev_form.addRow("EV Atq. Esp.:", self.spin_ev_sp_atk)
+        ev_form.addRow("EV Def. Esp.:", self.spin_ev_sp_def)
+        ev_form.addRow("EV Velocidad:", self.spin_ev_speed)
+        right_panel.addWidget(ev_box)
+
+        # 4. Objetos equipados
+        items_box = QGroupBox("Objetos equipados")
+        items_form = QFormLayout(items_box)
+
+        self.spin_item1 = self._make_spinbox(0, 65535)
+        self.spin_item2 = self._make_spinbox(0, 65535)
+
+        items_form.addRow("Objeto común (ID):", self.spin_item1)
+        items_form.addRow("Objeto raro (ID):", self.spin_item2)
+        right_panel.addWidget(items_box)
+
+        # 5. Crianza, XP y sprite
+        misc_box = QGroupBox("Crianza, XP y sprite")
+        misc_form = QFormLayout(misc_box)
 
         self.combo_growth = QComboBox()
         self.combo_growth.setEnabled(False)
-        self.combo_growth.currentIndexChanged.connect(self._on_growth_changed)
+        self.combo_growth.currentIndexChanged.connect(self._on_any_field_changed)
 
-        form.addRow("Especie:", self.lbl_species_title)
-        form.addRow("ID interno:", self.spin_species_id)
-        form.addRow("HP base:", self.spin_hp)
-        form.addRow("Ataque base:", self.spin_atk)
-        form.addRow("Defensa base:", self.spin_def)
-        form.addRow("Atq. Especial:", self.spin_sp_atk)
-        form.addRow("Def. Especial:", self.spin_sp_def)
-        form.addRow("Velocidad:", self.spin_speed)
-        form.addRow("Curva XP (growth_rate):", self.combo_growth)
+        self.spin_gender_ratio = self._make_spinbox(0, 255)
+        self.spin_egg_cycles = self._make_spinbox(0, 255)
+        self.spin_friendship = self._make_spinbox(0, 255)
+        self.spin_egg_group1 = self._make_spinbox(0, 255)
+        self.spin_egg_group2 = self._make_spinbox(0, 255)
+        self.spin_safari_flee = self._make_spinbox(0, 255)
 
-        right_panel.addWidget(editor_box)
+        self.combo_color = self._make_id_combo(GEN3_COLORS)
+        self.chk_no_flip = QCheckBox("No voltear sprite (no_flip)")
+        self.chk_no_flip.setEnabled(False)
+        self.chk_no_flip.stateChanged.connect(self._on_any_field_changed)
+
+        misc_form.addRow("Curva XP (growth_rate):", self.combo_growth)
+        misc_form.addRow("Ratio género:", self.spin_gender_ratio)
+        misc_form.addRow("Ciclos huevo:", self.spin_egg_cycles)
+        misc_form.addRow("Amistad base:", self.spin_friendship)
+        misc_form.addRow("Grupo huevo 1:", self.spin_egg_group1)
+        misc_form.addRow("Grupo huevo 2:", self.spin_egg_group2)
+        misc_form.addRow("Huida Safari:", self.spin_safari_flee)
+        misc_form.addRow("Color Pokédex:", self.combo_color)
+        misc_form.addRow("", self.chk_no_flip)
+        right_panel.addWidget(misc_box)
+
         right_panel.addStretch(1)
-        body.addLayout(right_panel, stretch=3)
+        scroll.setWidget(scroll_content)
+        body.addWidget(scroll, stretch=3)
 
         main_layout.addLayout(body)
         self.statusBar().showMessage("Listo. Carga una ROM BPES para empezar.")
 
-    def _make_stat_spinbox(self) -> QSpinBox:
+    def _make_spinbox(self, minimum: int, maximum: int) -> QSpinBox:
         spin = QSpinBox()
-        spin.setRange(0, 255)
+        spin.setRange(minimum, maximum)
         spin.setEnabled(False)
-        spin.valueChanged.connect(self._on_stat_changed)
+        spin.valueChanged.connect(self._on_any_field_changed)
         return spin
+
+    def _make_id_combo(self, entries: list[tuple[int, str]]) -> QComboBox:
+        combo = QComboBox()
+        for entry_id, label in entries:
+            combo.addItem(f"0x{entry_id:02X} — {label}", userData=entry_id)
+        combo.setEnabled(False)
+        combo.currentIndexChanged.connect(self._on_any_field_changed)
+        return combo
+
+    def _set_all_editors_enabled(self, enabled: bool) -> None:
+        widgets = [
+            self.spin_hp,
+            self.spin_atk,
+            self.spin_def,
+            self.spin_sp_atk,
+            self.spin_sp_def,
+            self.spin_speed,
+            self.combo_type1,
+            self.combo_type2,
+            self.spin_ability1,
+            self.spin_ability2,
+            self.spin_catch_rate,
+            self.spin_exp_yield,
+            self.spin_ev_hp,
+            self.spin_ev_atk,
+            self.spin_ev_def,
+            self.spin_ev_sp_atk,
+            self.spin_ev_sp_def,
+            self.spin_ev_speed,
+            self.spin_item1,
+            self.spin_item2,
+            self.combo_growth,
+            self.spin_gender_ratio,
+            self.spin_egg_cycles,
+            self.spin_friendship,
+            self.spin_egg_group1,
+            self.spin_egg_group2,
+            self.spin_safari_flee,
+            self.combo_color,
+            self.chk_no_flip,
+        ]
+        for w in widgets:
+            w.setEnabled(enabled)
+
+    def _set_combo_by_data(self, combo: QComboBox, value: int) -> None:
+        idx = combo.findData(value)
+        if idx >= 0:
+            combo.setCurrentIndex(idx)
+        else:
+            combo.addItem(f"0x{value:02X} — (ID)", userData=value)
+            combo.setCurrentIndex(combo.count() - 1)
 
     def _load_profile(self) -> None:
         if not self.profile_path.exists():
@@ -155,11 +323,7 @@ class MainWindow(QMainWindow):
             str(BASE_DIR),
             "ROM GBA (*.gba);;Todos los archivos (*)",
         )
-        if not file_path:
-            return
-
-        if self.profile is None:
-            QMessageBox.critical(self, "Error", "No hay un perfil de ROM cargado.")
+        if not file_path or self.profile is None:
             return
 
         try:
@@ -184,11 +348,10 @@ class MainWindow(QMainWindow):
         if self.rom is None or self.profile is None:
             return
 
-        self.species_entries = []
-        for species_id in range(self.profile.num_species):
-            name = self.rom.read_species_name(species_id) or "(vacío)"
-            self.species_entries.append((species_id, name))
-
+        self.species_entries = [
+            (species_id, self.rom.read_species_name(species_id) or "(vacío)")
+            for species_id in range(self.profile.num_species)
+        ]
         self._on_filter_species(self.search_input.text())
 
     def _on_filter_species(self, query: str) -> None:
@@ -220,59 +383,121 @@ class MainWindow(QMainWindow):
         self.current_species_id = species_id
         self.current_stats = stats
 
+        self._loading_species = True
+        self._set_all_editors_enabled(True)
+
         self.lbl_species_title.setText(name)
         self.spin_species_id.setValue(species_id)
 
-        stat_map = [
-            (self.spin_hp, stats.hp),
-            (self.spin_atk, stats.attack),
-            (self.spin_def, stats.defense),
-            (self.spin_sp_atk, stats.sp_attack),
-            (self.spin_sp_def, stats.sp_defense),
-            (self.spin_speed, stats.speed),
-        ]
-        for spin, value in stat_map:
-            spin.setEnabled(True)
-            spin.blockSignals(True)
-            spin.setValue(value)
-            spin.blockSignals(False)
+        self.spin_hp.setValue(stats.hp)
+        self.spin_atk.setValue(stats.attack)
+        self.spin_def.setValue(stats.defense)
+        self.spin_sp_atk.setValue(stats.sp_attack)
+        self.spin_sp_def.setValue(stats.sp_defense)
+        self.spin_speed.setValue(stats.speed)
 
-        self.combo_growth.setEnabled(True)
-        self.combo_growth.blockSignals(True)
-        idx = self.combo_growth.findData(stats.growth_rate)
-        self.combo_growth.setCurrentIndex(max(idx, 0))
-        self.combo_growth.blockSignals(False)
+        self._set_combo_by_data(self.combo_type1, stats.type1)
+        self._set_combo_by_data(self.combo_type2, stats.type2)
+        self.spin_ability1.setValue(getattr(stats, "ability1", 0))
+        self.spin_ability2.setValue(getattr(stats, "ability2", 0))
+        self.spin_catch_rate.setValue(getattr(stats, "catch_rate", 0))
+        self.spin_exp_yield.setValue(getattr(stats, "exp_yield", 0))
 
-    def _on_stat_changed(self, _value: int) -> None:
-        if self.rom is None or self.current_species_id is None or self.current_stats is None:
+        ev_raw = getattr(stats, "ev_yield_raw", 0)
+        self.spin_ev_hp.setValue(getattr(stats, "ev_hp", ev_raw & 0x3))
+        self.spin_ev_atk.setValue(getattr(stats, "ev_attack", (ev_raw >> 2) & 0x3))
+        self.spin_ev_def.setValue(getattr(stats, "ev_defense", (ev_raw >> 4) & 0x3))
+        self.spin_ev_sp_atk.setValue(getattr(stats, "ev_sp_attack", (ev_raw >> 8) & 0x3))
+        self.spin_ev_sp_def.setValue(getattr(stats, "ev_sp_defense", (ev_raw >> 10) & 0x3))
+        self.spin_ev_speed.setValue(getattr(stats, "ev_speed", (ev_raw >> 6) & 0x3))
+
+        self.spin_item1.setValue(getattr(stats, "item1", 0))
+        self.spin_item2.setValue(getattr(stats, "item2", 0))
+
+        self._set_combo_by_data(self.combo_growth, stats.growth_rate)
+        self.spin_gender_ratio.setValue(getattr(stats, "gender_ratio", 0))
+        self.spin_egg_cycles.setValue(getattr(stats, "egg_cycles", 0))
+        self.spin_friendship.setValue(getattr(stats, "friendship", 0))
+        self.spin_egg_group1.setValue(getattr(stats, "egg_group1", 0))
+        self.spin_egg_group2.setValue(getattr(stats, "egg_group2", 0))
+        self.spin_safari_flee.setValue(getattr(stats, "safari_flee_rate", 0))
+
+        color_flags = getattr(stats, "color_flags", 0)
+        self._set_combo_by_data(self.combo_color, getattr(stats, "body_color", color_flags & 0x7F))
+        self.chk_no_flip.setChecked(bool(getattr(stats, "no_flip", color_flags & 0x80)))
+
+        self._loading_species = False
+
+    def _on_any_field_changed(self, _value: object = None) -> None:
+        if (
+            self._loading_species
+            or self.rom is None
+            or self.current_species_id is None
+            or self.current_stats is None
+        ):
             return
 
-        self.current_stats.hp = self.spin_hp.value()
-        self.current_stats.attack = self.spin_atk.value()
-        self.current_stats.defense = self.spin_def.value()
-        self.current_stats.sp_attack = self.spin_sp_atk.value()
-        self.current_stats.sp_defense = self.spin_sp_def.value()
-        self.current_stats.speed = self.spin_speed.value()
+        stats = self.current_stats
+        stats.hp = self.spin_hp.value()
+        stats.attack = self.spin_atk.value()
+        stats.defense = self.spin_def.value()
+        stats.sp_attack = self.spin_sp_atk.value()
+        stats.sp_defense = self.spin_sp_def.value()
+        stats.speed = self.spin_speed.value()
 
-        self.rom.write_base_stats(self.current_species_id, self.current_stats)
+        stats.type1 = int(self.combo_type1.currentData())
+        stats.type2 = int(self.combo_type2.currentData())
+        if hasattr(stats, "ability1"):
+            stats.ability1 = self.spin_ability1.value()
+        if hasattr(stats, "ability2"):
+            stats.ability2 = self.spin_ability2.value()
+        if hasattr(stats, "catch_rate"):
+            stats.catch_rate = self.spin_catch_rate.value()
+        if hasattr(stats, "exp_yield"):
+            stats.exp_yield = self.spin_exp_yield.value()
+
+        if hasattr(stats, "set_ev_yields"):
+            stats.set_ev_yields(
+                hp=self.spin_ev_hp.value(),
+                attack=self.spin_ev_atk.value(),
+                defense=self.spin_ev_def.value(),
+                speed=self.spin_ev_speed.value(),
+                sp_attack=self.spin_ev_sp_atk.value(),
+                sp_defense=self.spin_ev_sp_def.value(),
+            )
+
+        if hasattr(stats, "item1"):
+            stats.item1 = self.spin_item1.value()
+        if hasattr(stats, "item2"):
+            stats.item2 = self.spin_item2.value()
+
+        growth_data = self.combo_growth.currentData()
+        if growth_data is not None:
+            stats.growth_rate = int(growth_data)
+
+        if hasattr(stats, "gender_ratio"):
+            stats.gender_ratio = self.spin_gender_ratio.value()
+        if hasattr(stats, "egg_cycles"):
+            stats.egg_cycles = self.spin_egg_cycles.value()
+        if hasattr(stats, "friendship"):
+            stats.friendship = self.spin_friendship.value()
+        if hasattr(stats, "egg_group1"):
+            stats.egg_group1 = self.spin_egg_group1.value()
+        if hasattr(stats, "egg_group2"):
+            stats.egg_group2 = self.spin_egg_group2.value()
+        if hasattr(stats, "safari_flee_rate"):
+            stats.safari_flee_rate = self.spin_safari_flee.value()
+
+        color_data = self.combo_color.currentData()
+        if color_data is not None and hasattr(stats, "body_color"):
+            stats.body_color = int(color_data)
+        if hasattr(stats, "no_flip"):
+            stats.no_flip = self.chk_no_flip.isChecked()
+
+        self.rom.write_base_stats(self.current_species_id, stats)
         self._mark_dirty(True)
         self.statusBar().showMessage(
-            f"Stats modificados en ID {self.current_species_id} (sin guardar)."
-        )
-
-    def _on_growth_changed(self, _index: int) -> None:
-        if self.rom is None or self.current_species_id is None or self.current_stats is None:
-            return
-
-        new_rate = self.combo_growth.currentData()
-        if new_rate is None or int(new_rate) == self.current_stats.growth_rate:
-            return
-
-        self.current_stats.growth_rate = int(new_rate)
-        self.rom.write_base_stats(self.current_species_id, self.current_stats)
-        self._mark_dirty(True)
-        self.statusBar().showMessage(
-            f"Cambio pendiente en ID {self.current_species_id}: growth_rate={new_rate}"
+            f"Cambios en memoria para ID {self.current_species_id} (sin guardar)."
         )
 
     def _on_save_rom(self) -> None:
