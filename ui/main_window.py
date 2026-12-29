@@ -313,6 +313,14 @@ class MainWindow(QMainWindow):
             self.combo_growth.addItem(f"{rate_id} — {label}", userData=rate_id)
         self.combo_growth.blockSignals(False)
 
+    def _find_profile_by_code(self, game_code: str) -> Path | None:
+        code = game_code.strip().lower()
+        profiles_dir = BASE_DIR / "data" / "profiles"
+        for candidate in sorted(profiles_dir.rglob("*.json")):
+            if candidate.stem.lower() == code:
+                return candidate
+        return None
+
     def _on_open_rom(self) -> None:
         if self.dirty and not self._confirm_discard_changes():
             return
@@ -323,26 +331,62 @@ class MainWindow(QMainWindow):
             str(BASE_DIR),
             "ROM GBA (*.gba);;Todos los archivos (*)",
         )
-        if not file_path or self.profile is None:
+        if not file_path:
+            return
+
+        rom_path = Path(file_path)
+
+        try:
+            with rom_path.open("rb") as f:
+                header = f.read(0xB0)
+        except Exception as exc:
+            QMessageBox.critical(self, "Error al leer cabecera", str(exc))
+            return
+
+        if len(header) < 0xB0:
+            QMessageBox.critical(self, "ROM inválida", "La cabecera GBA es demasiado corta.")
+            return
+
+        game_code = header[0xAC:0xB0].decode("ascii", errors="replace").strip()
+        profile_path = self._find_profile_by_code(game_code)
+        if profile_path is None:
+            QMessageBox.warning(
+                self,
+                "Perfil no encontrado",
+                f"No existe un JSON para el código '{game_code}' en data/profiles/.",
+            )
             return
 
         try:
-            rom = RomFile(Path(file_path), self.profile)
+            profile = RomProfile.from_json(profile_path)
+            if profile.game_code.strip().upper() != game_code.upper():
+                QMessageBox.warning(
+                    self,
+                    "Código no coincide",
+                    f"El perfil {profile_path.name} tiene '{profile.game_code}' y la ROM tiene '{game_code}'.",
+                )
+                return
+            rom = RomFile(rom_path, profile)
         except Exception as exc:
             QMessageBox.critical(self, "Error al abrir ROM", str(exc))
             return
 
+        self.profile_path = profile_path
+        self.profile = profile
         self.rom = rom
         self.dirty = False
         self.btn_save.setEnabled(True)
 
         self.lbl_rom_info.setText(
-            f"{Path(file_path).name} | "
+            f"{rom_path.name} [{game_code}] | "
+            f"Perfil: {profile_path.parent.name}/{profile_path.name} | "
             f"BaseStats: 0x{rom.base_stats_offset:X} | "
             f"Nombres: 0x{rom.species_names_offset:X}"
         )
         self._populate_species_list()
-        self.statusBar().showMessage(f"ROM cargada ({len(self.species_entries)} especies).")
+        self.statusBar().showMessage(
+            f"ROM cargada ({len(self.species_entries)} especies) con {profile_path.relative_to(BASE_DIR)}."
+        )
 
     def _populate_species_list(self) -> None:
         if self.rom is None or self.profile is None:
