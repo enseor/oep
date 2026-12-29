@@ -1,14 +1,20 @@
-# OEP — Editor Pokémon Gen 3
+# OEP — Otro Editor Pokémon
 
-Editor open-source y multiplataforma en Python + **PySide6** para ROMs de Pokémon de 3.ª generación (enfocado en perfiles como **BPES**), usando detección dinámica por firmas en lugar de depender exclusivamente de offsets fijos.
+Editor open-source y multiplataforma en Python + **PySide6** para ROMs de Pokémon de 3.ª generación (Rubí, Zafiro, Esmeralda, Rojo Fuego y Verde Hoja en español e inglés), usando detección dinámica por firmas en lugar de depender exclusivamente de offsets fijos.
 
 ![Ventana principal de OEP](assets/oep.png)
 
 ## Estado actual
 
-- Detección dinámica de tablas de `BaseStats` (structs de 28 bytes) y nombres de especies (11 bytes codificados con `GEN3_CHARMAP`).
+- Detección dinámica de tablas de `BaseStats` (por firma de Bulbasaur) y nombres de especies (11 bytes codificados con `GEN3_CHARMAP`).
+- Soporte de perfiles organizados por idioma en `data/profiles/es/` (`AXVS`, `AXPS`, `BPES`, `BPRS`, `BPGS`) y `data/profiles/en/` (`AXVE`, `AXPE`, `BPEE`, `BPRE`, `BPGE`), con `growth_rates` por defecto en `RomProfile` para mantener los JSON limpios.
 - Búsqueda por nombre o ID interno (por ejemplo, **Nincada** en el ID `301`).
-- Interfaz en PySide6 con buscador, lista filtrable de especies y edición de los 6 stats base (`HP`, `Ataque`, `Defensa`, `Atq. Especial`, `Def. Especial`, `Velocidad`) más `growth_rate`.
+- Interfaz en PySide6 con panel scrolleable y edición completa de `BaseStats`:
+  - **Identidad y Stats base:** `HP`, `Ataque`, `Defensa`, `Atq. Especial`, `Def. Especial`, `Velocidad`.
+  - **Combate:** `Tipo 1`, `Tipo 2`, `Habilidad 1`, `Habilidad 2`, ratio de captura y experiencia base.
+  - **EV Yields:** `0–3` por cada estadística.
+  - **Objetos equipados:** objeto común y raro (ID).
+  - **Crianza, XP y sprite:** `growth_rate`, ratio de género, ciclos de huevo, amistad base, grupos huevo, huida Safari, color de Pokédex y flag `no_flip`.
 - Guardado *round-trip* con verificación de tamaño intacto y copia de seguridad automática (`.bak`).
 
 ## Estructura del proyecto
@@ -24,28 +30,19 @@ OEP/
 │   └── text_gen3.py
 ├── data/
 │   └── profiles/
-│       └── bpes.json
+│       ├── en/
+│       │   ├── axpe.json
+│       │   ├── axve.json
+│       │   ├── bpee.json
+│       │   ├── bpge.json
+│       │   └── bpre.json
+│       └── es/
+│           ├── axps.json
+│           ├── axvs.json
+│           ├── bpes.json
+│           ├── bpgs.json
+│           └── bprs.json
 ├── ui/
 │   └── main_window.py
 ├── pyproject.toml
 └── README.md
-```
-
-## Instalación y ejecución
-
-### Entorno aislado + comando global `oep` (recomendado en Linux)
-
-```bash
-cd /home/usuario/Descargas/OEP
-python3 -m venv ~/.venvs/oep
-~/.venvs/oep/bin/pip install --upgrade pip
-~/.venvs/oep/bin/pip install -e .
-mkdir -p ~/.local/bin
-ln -sf ~/.venvs/oep/bin/oep ~/.local/bin/oep
-```
-
-Una vez que `~/.local/bin` esté en tu `PATH`, ejecuta desde cualquier carpeta:
-
-```bash
-oep
-```
