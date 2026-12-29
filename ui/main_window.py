@@ -30,7 +30,7 @@ from core.profiles import RomProfile
 from core.rom_io import RomFile
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-DEFAULT_PROFILE_PATH = BASE_DIR / "data" / "profiles" / "bpes.json"
+DEFAULT_PROFILE_PATH = BASE_DIR / "data" / "profiles" / "es" / "bpes.json"
 
 GEN3_TYPES: list[tuple[int, str]] = [
     (0x00, "Normal"),
@@ -70,7 +70,7 @@ GEN3_COLORS: list[tuple[int, str]] = [
 class MainWindow(QMainWindow):
     def __init__(self, profile_path: Path = DEFAULT_PROFILE_PATH) -> None:
         super().__init__()
-        self.setWindowTitle("OEP — Editor Pokémon Gen 3")
+        self.setWindowTitle("OEP — Otro Editor Pokémon")
         self.resize(1080, 680)
 
         self.profile_path = profile_path
