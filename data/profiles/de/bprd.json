@@ -1,0 +1,11 @@
+{
+    "game_code": "BPRD",
+    "name": "Pokémon Feuerrot (DE)",
+    "base_stats_size": 28,
+    "num_species": 412,
+    "base_stats_offset": null,
+    "signatures": {
+        "bulbasaur_prefix_hex": "2D31312D41410C03",
+        "bulbasaur_species_id": 1
+    }
+}
