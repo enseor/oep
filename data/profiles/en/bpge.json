@@ -1,11 +1,8 @@
 {
-    "game_code": "BPGE",
-    "name": "Pokémon LeafGreen (English)",
-    "base_stats_size": 28,
-    "num_species": 412,
-    "base_stats_offset": null,
-    "signatures": {
-        "bulbasaur_prefix_hex": "2D 31 31 2D 41 41 0C 03",
-        "bulbasaur_species_id": 1
-    }
+  "game_code": "BPGE",
+  "name": "Pokémon LeafGreen (English)",
+  "base_stats_size": 28,
+  "num_species": 412,
+  "base_stats_offset": 2443216,
+  "species_names_offset": 2383660
 }

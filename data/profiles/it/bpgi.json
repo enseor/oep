@@ -1,11 +1,8 @@
 {
-    "game_code": "BPGI",
-    "name": "Pokémon Verde Foglia (IT)",
-    "base_stats_size": 28,
-    "num_species": 412,
-    "base_stats_offset": null,
-    "signatures": {
-        "bulbasaur_prefix_hex": "2D31312D41410C03",
-        "bulbasaur_species_id": 1
-    }
+  "game_code": "BPGI",
+  "name": "Pokémon Verde Foglia (IT)",
+  "base_stats_size": 28,
+  "num_species": 412,
+  "base_stats_offset": 2414656,
+  "species_names_offset": 2355040
 }
