@@ -58,7 +58,6 @@ class MainWindow(QMainWindow):
         self.current_species_id: int | None = None
         self.current_stats: BaseStats | None = None
         self.dirty = False
-        self._last_rom_info: tuple[str, str, str, int, int] | None = None
         self._current_locale = "en"
         self._lang_actions: dict[str, QAction] = {}
 
@@ -128,12 +127,6 @@ class MainWindow(QMainWindow):
         root = QWidget()
         self.setCentralWidget(root)
         main_layout = QVBoxLayout(root)
-
-        top_bar = QHBoxLayout()
-        self.lbl_rom_info = QLabel()
-        self.lbl_rom_info.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        top_bar.addWidget(self.lbl_rom_info, stretch=1)
-        main_layout.addLayout(top_bar)
 
         body = QHBoxLayout()
 
@@ -208,20 +201,6 @@ class MainWindow(QMainWindow):
         self.action_save.setText(t("main.save_rom"))
         self.search_input.setPlaceholderText(t("main.search_placeholder"))
 
-        if self._last_rom_info is None:
-            self.lbl_rom_info.setText(t("main.no_rom_loaded"))
-        else:
-            rom_name, game_code, profile_label, stats_off, names_off = self._last_rom_info
-            self.lbl_rom_info.setText(
-                t(
-                    "main.rom_info",
-                    rom_name=rom_name,
-                    game_code=game_code,
-                    profile=profile_label,
-                    base_stats_offset=f"0x{stats_off:X}",
-                    species_names_offset=f"0x{names_off:X}",
-                )
-            )
 
         if hasattr(self.editor_form, "retranslate_ui"):
             self.editor_form.retranslate_ui()
@@ -323,13 +302,6 @@ class MainWindow(QMainWindow):
         self._mark_dirty(False)
         self.action_save.setEnabled(True)
 
-        self._last_rom_info = (
-            rom_path.name,
-            game_code,
-            f"{profile_path.parent.name}/{profile_path.name}",
-            rom.base_stats_offset,
-            rom.species_names_offset,
-        )
         self.retranslate_ui()
         self._populate_species_list()
 
