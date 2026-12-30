@@ -57,14 +57,19 @@ class RomFile:
     def _resolve_species_names_offset(self) -> int:
         explicit = getattr(self.profile, "species_names_offset", None)
         if explicit is not None:
-            return int(explicit)
+            offset = int(explicit)
+            total_len = self.profile.num_species * SPECIES_NAME_SIZE
+            if 0 <= offset and offset + total_len <= len(self.data):
+                return offset
+            raise ValueError(f"species_names_offset fuera de rango: 0x{offset:X}")
 
         species_id = getattr(self.profile, "bulbasaur_species_id", 1)
+        total_len = self.profile.num_species * SPECIES_NAME_SIZE
         for sig in self._candidate_name_signatures():
             pos = self.data.find(sig)
             if pos != -1:
                 offset = pos - (species_id * SPECIES_NAME_SIZE)
-                if offset >= 0:
+                if offset >= 0 and offset + total_len <= len(self.data):
                     return offset
 
         game_code = getattr(self.profile, "game_code", "UNKNOWN")
@@ -87,24 +92,24 @@ class RomFile:
 
         sample_end = min(count, 21)
         valid_entries = 0
+        hp_positive = 0
         for species_id in range(1, sample_end):
             off = table_offset + species_id * size
             chunk = bytes(self.data[off : off + size])
             try:
                 stats = BaseStats.from_bytes(chunk)
             except Exception:
-                return False
+                continue
 
-            if stats.type1 not in VALID_GEN3_TYPES or stats.type2 not in VALID_GEN3_TYPES:
-                return False
-            if stats.growth_rate not in VALID_GROWTH_RATES:
-                return False
+            if stats.type1 in VALID_GEN3_TYPES and stats.type2 in VALID_GEN3_TYPES:
+                if stats.growth_rate in VALID_GROWTH_RATES:
+                    valid_entries += 1
+                    hp = getattr(stats, "hp", getattr(stats, "base_hp", 0))
+                    if hp > 0:
+                        hp_positive += 1
 
-            hp = getattr(stats, "hp", getattr(stats, "base_hp", 0))
-            if hp > 0:
-                valid_entries += 1
-
-        return valid_entries >= 10
+        needed = max(1, (sample_end - 1) // 2)
+        return valid_entries >= needed and hp_positive >= max(1, needed // 2)
 
     def _scan_base_stats_offset(self) -> int | None:
         size = self.profile.base_stats_size
@@ -151,8 +156,13 @@ class RomFile:
 
     def write_base_stats(self, species_id: int, stats: BaseStats) -> None:
         off = self._species_offset(species_id)
+        size = self.profile.base_stats_size
         raw = stats.to_bytes()
-        self.data[off : off + self.profile.base_stats_size] = raw
+        if len(raw) != size:
+            raise ValueError(
+                f"Tamaño de BaseStats inválido ({len(raw)} != {size}) para especie {species_id}"
+            )
+        self.data[off : off + size] = raw
 
     def read_species_name(self, species_id: int) -> str:
         if not (0 <= species_id < self.profile.num_species):
