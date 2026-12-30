@@ -1,11 +1,12 @@
 from __future__ import annotations
 
-import sys
+from importlib import metadata
 import os
 from pathlib import Path
-from ui.theme import ThemeWatcher, apply_theme
+import sys
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QAction, QActionGroup
 from PySide6.QtWidgets import (
     QApplication,
     QFileDialog,
@@ -16,7 +17,6 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QMainWindow,
     QMessageBox,
-    QPushButton,
     QVBoxLayout,
     QWidget,
 )
@@ -27,6 +27,7 @@ from core.profiles import RomProfile
 from core.rom_io import RomFile
 from ui.base_stats_form import BaseStatsForm
 from ui.constants import BASE_DIR, DEFAULT_PROFILE_PATH
+from ui.theme import ThemeWatcher, apply_theme
 
 GAME_CODE_LANG_MAP: dict[str, str] = {
     "S": "es",
@@ -35,6 +36,14 @@ GAME_CODE_LANG_MAP: dict[str, str] = {
     "I": "it",
     "D": "de",
 }
+
+SUPPORTED_LANGUAGES: tuple[tuple[str, str], ...] = (
+    ("de", "Alemán (DE)"),
+    ("en", "Inglés (EN)"),
+    ("es", "Español (ES)"),
+    ("fr", "Francés (FR)"),
+    ("it", "Italiano (IT)"),
+)
 
 
 class MainWindow(QMainWindow):
@@ -50,7 +59,10 @@ class MainWindow(QMainWindow):
         self.current_stats: BaseStats | None = None
         self.dirty = False
         self._last_rom_info: tuple[str, str, str, int, int] | None = None
+        self._current_locale = "en"
+        self._lang_actions: dict[str, QAction] = {}
 
+        self._build_menu_bar()
         self._build_ui()
         self._load_profile()
         self.retranslate_ui()
@@ -65,24 +77,61 @@ class MainWindow(QMainWindow):
             )
             self._theme_watcher.start()
 
+    def _build_menu_bar(self) -> None:
+        menu_bar = self.menuBar()
+
+        # Archivo
+        self.menu_file = menu_bar.addMenu("&Archivo")
+
+        self.action_open = QAction("&Abrir ROM...", self)
+        self.action_open.setShortcut("Ctrl+O")
+        self.action_open.triggered.connect(self._on_open_rom)
+        self.menu_file.addAction(self.action_open)
+
+        self.action_save = QAction("&Guardar ROM", self)
+        self.action_save.setShortcut("Ctrl+S")
+        self.action_save.setEnabled(False)
+        self.action_save.triggered.connect(self._on_save_rom)
+        self.menu_file.addAction(self.action_save)
+
+        self.menu_file.addSeparator()
+
+        self.action_exit = QAction("&Salir", self)
+        self.action_exit.setShortcut("Ctrl+Q")
+        self.action_exit.triggered.connect(self.close)
+        self.menu_file.addAction(self.action_exit)
+
+        # Opciones -> Idioma
+        self.menu_options = menu_bar.addMenu("&Opciones")
+        self.menu_language = self.menu_options.addMenu("&Idioma")
+
+        lang_group = QActionGroup(self)
+        lang_group.setExclusive(True)
+        self._lang_actions.clear()
+
+        for code, label in SUPPORTED_LANGUAGES:
+            action = QAction(label, self)
+            action.setCheckable(True)
+            action.setData(code)
+            action.triggered.connect(lambda checked, c=code: self._on_select_language(c))
+            lang_group.addAction(action)
+            self.menu_language.addAction(action)
+            self._lang_actions[code] = action
+
+        # Ayuda -> Acerca de
+        self.menu_help = menu_bar.addMenu("A&yuda")
+        self.action_about = QAction("&Acerca de...", self)
+        self.action_about.triggered.connect(self._show_about_dialog)
+        self.menu_help.addAction(self.action_about)
+
     def _build_ui(self) -> None:
         root = QWidget()
         self.setCentralWidget(root)
         main_layout = QVBoxLayout(root)
 
         top_bar = QHBoxLayout()
-        self.btn_open = QPushButton()
-        self.btn_open.clicked.connect(self._on_open_rom)
-
-        self.btn_save = QPushButton()
-        self.btn_save.setEnabled(False)
-        self.btn_save.clicked.connect(self._on_save_rom)
-
         self.lbl_rom_info = QLabel()
         self.lbl_rom_info.setTextInteractionFlags(Qt.TextSelectableByMouse)
-
-        top_bar.addWidget(self.btn_open)
-        top_bar.addWidget(self.btn_save)
         top_bar.addWidget(self.lbl_rom_info, stretch=1)
         main_layout.addLayout(top_bar)
 
@@ -115,14 +164,48 @@ class MainWindow(QMainWindow):
             return GAME_CODE_LANG_MAP.get(code[3], "en")
         return "en"
 
+    def _sync_language_check(self, locale: str) -> None:
+        self._current_locale = locale if locale in self._lang_actions else "en"
+        for code, action in self._lang_actions.items():
+            action.setChecked(code == self._current_locale)
+
+    def _on_select_language(self, locale: str) -> None:
+        if locale == self._current_locale:
+            return
+        self._current_locale = locale
+        set_locale(locale)
+        self._sync_language_check(locale)
+        self.retranslate_ui()
+        if self.rom is not None and self.profile is not None:
+            self._populate_species_list()
+
+    def _app_version(self) -> str:
+        try:
+            return metadata.version("oep")
+        except Exception:
+            return "dev"
+
+    def _show_about_dialog(self) -> None:
+        version = self._app_version()
+        QMessageBox.about(
+            self,
+            "Acerca de OEP",
+            (
+                f"<b>OEP</b> — Versión {version}<br><br>"
+                "Herramienta de escritorio para inspección y edición de ROMs "
+                "de Pokémon (Generación 3), con soporte multiidioma y "
+                "sincronización dinámica de tema claro/oscuro."
+            ),
+        )
+
     def retranslate_ui(self) -> None:
         title = t("app.title")
         if self.dirty:
             title = f"{title} *"
         self.setWindowTitle(title)
 
-        self.btn_open.setText(t("main.open_rom"))
-        self.btn_save.setText(t("main.save_rom"))
+        self.action_open.setText(t("main.open_rom"))
+        self.action_save.setText(t("main.save_rom"))
         self.search_input.setPlaceholderText(t("main.search_placeholder"))
 
         if self._last_rom_info is None:
@@ -148,7 +231,10 @@ class MainWindow(QMainWindow):
             return
 
         self.profile = RomProfile.from_json(self.profile_path)
-        set_locale(self._resolve_locale(self.profile))
+        locale = self._resolve_locale(self.profile)
+        self._current_locale = locale
+        set_locale(locale)
+        self._sync_language_check(locale)
         self.editor_form.set_max_species_id(self.profile.num_species - 1)
         self.editor_form.set_growth_rates(self.profile.growth_rates)
 
@@ -227,12 +313,15 @@ class MainWindow(QMainWindow):
         self.profile_path = profile_path
         self.profile = profile
         self.rom = rom
-        set_locale(self._resolve_locale(profile, game_code))
+        locale = self._resolve_locale(profile, game_code)
+        self._current_locale = locale
+        set_locale(locale)
+        self._sync_language_check(locale)
 
         self.editor_form.set_max_species_id(profile.num_species - 1)
         self.editor_form.set_growth_rates(profile.growth_rates)
         self._mark_dirty(False)
-        self.btn_save.setEnabled(True)
+        self.action_save.setEnabled(True)
 
         self._last_rom_info = (
             rom_path.name,
