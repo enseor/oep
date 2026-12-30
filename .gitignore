@@ -1,18 +1,25 @@
-# ROMs y archivos de guardado (muy importante)
+# ROMs y backups de prueba
+roms/
 *.gba
-*.gbc
-*.gb
-*.sav
+*.GBA
 *.bak
+*.sav
+*.sgm
 
-# Python
+# Python / empaquetado
 __pycache__/
 *.py[cod]
+*$py.class
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Entornos virtuales e IDE
 .venv/
 venv/
-oep.egg-info/
-
-# Editores / Sistema
+.env
 .vscode/
-.idea/
-.DS_Store
+!.vscode/launch.json
